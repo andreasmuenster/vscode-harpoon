@@ -33,11 +33,9 @@ export default function createEditEditorsCommand(
     workspaceService: WorkspaceService
 ) {
     function onEditListener() {
-        return vscode.workspace.onDidChangeTextDocument(e => {
-            if (e.document.fileName.includes(HARPOON_FILE)) {
-                // This has to be done so the user doens't need to save manually and doesn't get the annoying popup
-                e.document.save();
-                activeProjectService.activeEditors = e.document
+        return vscode.workspace.onDidSaveTextDocument(doc => {
+            if (doc.fileName.includes(HARPOON_FILE)) {
+                activeProjectService.activeEditors = doc
                     .getText()
                     .split(/\r?\n/)
                     .filter(isEditor)
@@ -77,16 +75,17 @@ export default function createEditEditorsCommand(
 
     function insertCurrentEditors(textEditor: vscode.TextEditor) {
         const startPosition = new vscode.Position(0, 0);
-        textEditor
-            .edit(builder => {
-                builder.replace(
-                    startPosition,
-                    activeProjectService.activeEditors.map(editor => editor.fileName).join("\n")
-                );
-            })
-            .then(() => {
-                textEditor.selection = new vscode.Selection(startPosition, startPosition);
-            });
+        const newContent = activeProjectService.activeEditors.map(editor => editor.fileName).join("\n");
+        //Save only if files differ
+        if (textEditor.document.getText() !== newContent) {
+            textEditor
+                .edit(builder => {
+                    builder.replace(startPosition, newContent);
+                })
+                .then(() => {
+                    textEditor.selection = new vscode.Selection(startPosition, startPosition);
+                });
+        }
     }
 
     return () => {
@@ -103,6 +102,7 @@ export default function createEditEditorsCommand(
                 vscode.window.showTextDocument(doc).then(textEditor => {
                     onEditorCloseListener(filePath, disposable.dispose);
                     insertCurrentEditors(textEditor);
+                    textEditor.document.save(); // initial save to avoid warnings when quitting without changes				   
                 });
             });
         });
